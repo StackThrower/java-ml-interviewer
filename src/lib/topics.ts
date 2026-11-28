@@ -10,6 +10,22 @@ export const TOPICS: Record<Track, string[]> = {
     "Modern Java and Streams",
     "Spring and Spring Boot",
   ],
+  python: [
+    "Core Python and the Data Model",
+    "Built-in Data Structures",
+    "Functions, Decorators and Generators",
+    "Concurrency: GIL, Threads, Processes and asyncio",
+    "Typing, Testing and Packaging",
+    "Web Backends: FastAPI and Django",
+  ],
+  typescript: [
+    "JavaScript Fundamentals and the Event Loop",
+    "TypeScript Type System Basics",
+    "Generics and Advanced Types",
+    "Async Programming and Error Handling",
+    "Node.js Backend Development",
+    "React with TypeScript",
+  ],
   ml: [
     "ML Fundamentals",
     "Model Evaluation Metrics",

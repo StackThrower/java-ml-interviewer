@@ -1,6 +1,7 @@
 import { RAG_CONFIG } from "./config";
 import { chunkCounts, readMeta } from "./db";
 import { embedderId } from "./embeddings";
+import { TRACK_IDS } from "../types";
 import { ReindexBusyError, reindex } from "./ingest";
 import { invalidateRagState } from "./retrieve";
 
@@ -16,7 +17,18 @@ export async function bootstrapRag(): Promise<void> {
       const [meta, counts] = await Promise.all([readMeta(), chunkCounts()]);
       const total = Object.values(counts ?? {}).reduce((a, b) => a + b, 0);
       if (total > 0 && meta.model === embedderId()) {
-        console.log(`[rag] index ready: ${total} chunks (${meta.model})`);
+        // Tracks added since the index was built (e.g. a new knowledge/<track>/ folder) get indexed on their own.
+        const missing = TRACK_IDS.filter((t) => !counts?.[t]);
+        let added = 0;
+        if (missing.length) {
+          const r = await reindex({ tracks: missing });
+          added = r.chunks;
+          if (added > 0) {
+            invalidateRagState();
+            console.log(`[rag] indexed ${added} chunks for new tracks: ${Object.keys(r.byTrack).join(", ")}`);
+          }
+        }
+        console.log(`[rag] index ready: ${total + added} chunks (${meta.model})`);
         return;
       }
       console.log("[rag] index is empty or stale — building it from", RAG_CONFIG.knowledgeDir);

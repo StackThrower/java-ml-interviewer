@@ -5,6 +5,8 @@ Reference material the interviewer retrieves (RAG) to ask accurate questions, gr
 ```
 knowledge/
   java/        → "java" track
+  python/      → "python" track
+  typescript/  → "typescript" track
   ml/          → "ml" track
   ai/          → "ai" track
   acumatica/   → "acumatica" track

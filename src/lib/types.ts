@@ -1,9 +1,11 @@
-export const TRACK_IDS = ["java", "ml", "ai", "acumatica"] as const;
+export const TRACK_IDS = ["java", "python", "typescript", "ml", "ai", "acumatica"] as const;
 export type Track = (typeof TRACK_IDS)[number];
 export type Level = "junior" | "middle" | "senior";
 
 export const TRACKS: Record<Track, string> = {
   java: "Java Developer",
+  python: "Python Developer",
+  typescript: "TypeScript Developer",
   ml: "Machine Learning Engineer",
   ai: "AI Engineer",
   acumatica: "Acumatica Developer",

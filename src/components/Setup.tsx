@@ -20,12 +20,14 @@ interface Health {
 
 const TRACK_BLURB: Record<Track, string> = {
   java: "Core Java, collections, concurrency, JVM, Spring, modern Java",
+  python: "Data model, data structures, decorators & generators, GIL & asyncio, typing, FastAPI / Django",
+  typescript: "JS event loop, type system, generics & advanced types, async, Node.js, React",
   ml: "Fundamentals, metrics, classical ML, deep learning, LLMs & RAG, MLOps",
   ai: "LLMs, prompting, RAG & vector search, agents & tool use, evals, production LLMs",
   acumatica: "DACs & graphs, BQL / Fluent BQL, events, customizations, processing, REST API",
 };
 
-const TRACK_ICON: Record<Track, string> = { java: "☕", ml: "🧠", ai: "🤖", acumatica: "🧾" };
+const TRACK_ICON: Record<Track, string> = { java: "☕", python: "🐍", typescript: "🟦", ml: "🧠", ai: "🤖", acumatica: "🧾" };
 
 export default function Setup({ onStart }: { onStart: (v: SetupValues, durationSec: number) => void }) {
   const [track, setTrack] = useState<Track>("java");

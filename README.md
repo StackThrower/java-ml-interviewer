@@ -1,6 +1,6 @@
 # 🐱 Whiskers — AI Voice Interviewer
 
-A Next.js app that runs a **10-minute voice technical interview** for **Java developers**, **ML engineers**, **AI engineers** or **Acumatica developers**.
+A Next.js app that runs a **10-minute voice technical interview** for **Java developers**, **Python developers**, **TypeScript developers**, **ML engineers**, **AI engineers** or **Acumatica developers**.
 An animated cat asks questions out loud (its mouth moves in sync with the speech), listens to your spoken answers,
 asks **follow-up questions** based on what you said, and at the end shows **scored feedback**.
 
@@ -67,7 +67,7 @@ interview turn: last Q + answer, suggested next topic ─ embed ─► top-k per
 feedback: one query per covered topic ─────────────────────────────────────────────────────────►  grounds improvements + study plan
 ```
 
-- **Add knowledge:** drop `.md` / `.txt` files into `knowledge/java`, `knowledge/ml`, `knowledge/ai` or `knowledge/acumatica` (subfolders are fine). Use `##` / `###` headings; each section becomes one or more chunks. The compose file mounts `./knowledge` read-only into the container, so edits on the host are picked up by a reindex. No rebuild is needed.
+- **Add knowledge:** drop `.md` / `.txt` files into `knowledge/java`, `knowledge/python`, `knowledge/typescript`, `knowledge/ml`, `knowledge/ai` or `knowledge/acumatica` (subfolders are fine). Use `##` / `###` headings; each section becomes one or more chunks. The compose file mounts `./knowledge` read-only into the container, so edits on the host are picked up by a reindex. No rebuild is needed.
 - **Reindex** (rebuilds the table from the files on disk):
 
   ```bash
@@ -99,7 +99,7 @@ To add a new track (e.g. `frontend`), add it to `TRACK_IDS` / `TRACKS` in `src/l
 | `DATABASE_URL` | (unset; set by compose) | Postgres with pgvector. Unset = RAG off |
 | `KNOWLEDGE_DIR` | `./knowledge` | Root of the per-track documents |
 | `RAG_ADMIN_TOKEN` | (unset) | Bearer token for `/api/rag/*` |
-| `RAG_INDEX_ON_START` | `true` | Build the index at startup if it's empty or stale |
+| `RAG_INDEX_ON_START` | `true` | Build the index at startup if it's empty or stale, and index tracks that have no chunks yet |
 | `EMBEDDING_PROVIDER` | `local` | `local` (ONNX, in-process) or `voyage` |
 | `EMBEDDING_MODEL` | `Xenova/bge-small-en-v1.5` / `voyage-3.5-lite` | Embedding model |
 | `VOYAGE_API_KEY` | (unset) | Needed for `EMBEDDING_PROVIDER=voyage` |

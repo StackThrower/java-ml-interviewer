@@ -21,7 +21,11 @@ interface Health {
 const TRACK_BLURB: Record<Track, string> = {
   java: "Core Java, collections, concurrency, JVM, Spring, modern Java",
   ml: "Fundamentals, metrics, classical ML, deep learning, LLMs & RAG, MLOps",
+  ai: "LLMs, prompting, RAG & vector search, agents & tool use, evals, production LLMs",
+  acumatica: "DACs & graphs, BQL / Fluent BQL, events, customizations, processing, REST API",
 };
+
+const TRACK_ICON: Record<Track, string> = { java: "☕", ml: "🧠", ai: "🤖", acumatica: "🧾" };
 
 export default function Setup({ onStart }: { onStart: (v: SetupValues, durationSec: number) => void }) {
   const [track, setTrack] = useState<Track>("java");
@@ -79,7 +83,7 @@ export default function Setup({ onStart }: { onStart: (v: SetupValues, durationS
       <div className="tracks">
         {(Object.keys(TRACKS) as Track[]).map((t) => (
           <button key={t} className={`track ${track === t ? "track--active" : ""}`} onClick={() => setTrack(t)}>
-            <span className="track__icon">{t === "java" ? "☕" : "🧠"}</span>
+            <span className="track__icon">{TRACK_ICON[t]}</span>
             <strong>{TRACKS[t]}</strong>
             <small>{TRACK_BLURB[t]}</small>
           </button>

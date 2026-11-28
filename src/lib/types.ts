@@ -1,9 +1,12 @@
-export type Track = "java" | "ml";
+export const TRACK_IDS = ["java", "ml", "ai", "acumatica"] as const;
+export type Track = (typeof TRACK_IDS)[number];
 export type Level = "junior" | "middle" | "senior";
 
 export const TRACKS: Record<Track, string> = {
   java: "Java Developer",
   ml: "Machine Learning Engineer",
+  ai: "AI Engineer",
+  acumatica: "Acumatica Developer",
 };
 
 export const LEVELS: Level[] = ["junior", "middle", "senior"];
@@ -66,7 +69,7 @@ export interface Feedback {
 }
 
 export function isTrack(v: unknown): v is Track {
-  return v === "java" || v === "ml";
+  return typeof v === "string" && (TRACK_IDS as readonly string[]).includes(v);
 }
 
 export function isLevel(v: unknown): v is Level {

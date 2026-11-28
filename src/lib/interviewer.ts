@@ -2,6 +2,7 @@ import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { parseJSON } from "./claude";
 import { FEEDBACK_SYSTEM_PROMPT, INTERVIEWER_SYSTEM_PROMPT } from "./prompts";
+import { retrieveReference } from "./rag/retrieve";
 import { answeredPairs, type TurnContext } from "./topics";
 import {
   ANSWER_GRADES,
@@ -61,7 +62,24 @@ function decideMode(input: TurnInput): Mode {
   return f >= MAX_FOLLOW_UPS ? "must_move_on" : "open";
 }
 
-function buildTurnMessages(input: TurnInput, mode: Mode): Anthropic.MessageParam[] {
+/**
+ * Knowledge-base queries for this turn: the last question and answer (to grade it and to
+ * follow up), and the suggested next topic (to ask a good new question).
+ */
+function turnQueries(input: TurnInput, mode: Mode): string[] {
+  if (mode === "close") return [];
+  const { transcript, ctx } = input;
+  const last = transcript.at(-1);
+  const lastQuestion = [...transcript].reverse().find((e) => e.role === "interviewer");
+  const queries: string[] = [];
+  if (last?.role === "candidate" && lastQuestion) {
+    queries.push(`${lastQuestion.topic ?? ""}: ${lastQuestion.text}\n${last.text.slice(0, 1500)}`);
+  }
+  if (ctx.nextTopic) queries.push(`${ctx.nextTopic}: key concepts and interview questions`);
+  return queries;
+}
+
+function buildTurnMessages(input: TurnInput, mode: Mode, reference: string): Anthropic.MessageParam[] {
   const { track, level, transcript, elapsedSec, durationSec, ctx } = input;
 
   const instruction = {
@@ -100,7 +118,8 @@ function buildTurnMessages(input: TurnInput, mode: Mode): Anthropic.MessageParam
     }
   }
 
-  const tail = `<interview_state>\n${state}\n</interview_state>\n${instruction}`;
+  const ref = reference ? `<reference_material>\n${reference}\n</reference_material>\n` : "";
+  const tail = `${ref}<interview_state>\n${state}\n</interview_state>\n${instruction}`;
   const last = messages[messages.length - 1];
   if (last.role === "user" && typeof last.content === "string") last.content = `${last.content}\n\n${tail}`;
   else messages.push({ role: "user", content: tail });
@@ -132,9 +151,11 @@ export async function nextInterviewerTurn(input: TurnInput): Promise<TurnRespons
     ? z.object({ answer_grade: enumOf(ANSWER_GRADES), ...base })
     : z.object(base);
 
+  const reference = await retrieveReference(input.track, turnQueries(input, mode));
+
   const out = (await parseJSON({
     system: INTERVIEWER_SYSTEM_PROMPT,
-    messages: buildTurnMessages(input, mode),
+    messages: buildTurnMessages(input, mode, reference),
     schema,
     effort: "low", // voice turns must be quick
     maxTokens: 4000,
@@ -210,6 +231,16 @@ export async function generateFeedback(input: {
     study_plan: z.array(z.string()).min(1),
   });
 
+  // Reference notes per topic, so improvements and the study plan name the right concepts.
+  const reference = await retrieveReference(
+    input.track,
+    topicNames.map((t) => {
+      const asked = graded.filter((p) => p.topic === t).map((p) => p.question);
+      return `${t}: ${asked.join(" ").slice(0, 1200)}`;
+    }),
+    5000,
+  );
+
   const user = `Role: ${TRACKS[input.track]}, declared level: ${input.level}, duration ${fmtTime(input.elapsedSec)}.
 Overall result (already decided): ${overall.toFixed(1)}/10, ${levelFor(overall, input.level)}.
 
@@ -220,7 +251,16 @@ Write the feedback JSON:
 - strengths: only from answers graded good or strong. If there are none, mention honest communication or partial knowledge you actually saw.
 - improvements: from answers graded partial, weak or no_answer — name the concept that was missing.
 - topics: one short comment for each of these topics: ${topicNames.join(", ")}.
-- study_plan: concrete concepts to study, most important first.`;
+- study_plan: concrete concepts to study, most important first.${
+    reference
+      ? `
+
+<reference_material>
+${reference}
+</reference_material>
+Use the reference material only to name the exact concepts the candidate should study. Never credit the candidate with knowledge from it that they did not show.`
+      : ""
+  }`;
 
   const out = await parseJSON({
     system: FEEDBACK_SYSTEM_PROMPT,

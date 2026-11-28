@@ -18,6 +18,22 @@ export const TOPICS: Record<Track, string[]> = {
     "Transformers and LLMs",
     "MLOps and Production ML",
   ],
+  ai: [
+    "LLM Fundamentals",
+    "Prompt Engineering and Structured Outputs",
+    "RAG and Vector Search",
+    "AI Agents and Tool Use",
+    "LLM Evaluation and Testing",
+    "LLMs in Production: Cost, Latency and Safety",
+  ],
+  acumatica: [
+    "Acumatica Framework: DACs and Graphs",
+    "BQL and Fluent BQL",
+    "Event Model and Business Logic",
+    "Customization Projects and Extensions",
+    "Processing Screens and Workflows",
+    "Integrations, REST API and Reports",
+  ],
 };
 
 export function coveredTopics(transcript: TranscriptEntry[]): string[] {

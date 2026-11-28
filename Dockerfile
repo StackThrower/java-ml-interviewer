@@ -20,6 +20,9 @@ COPY --from=build --chown=node:node /app/package.json /app/package-lock.json /ap
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/docker ./docker
+COPY --from=build --chown=node:node /app/knowledge ./knowledge
+# Writable cache for the local embedding model (mounted as a volume in docker-compose).
+RUN mkdir -p /app/.cache/transformers && chown -R node:node /app/.cache
 USER node
 EXPOSE 3000
 CMD ["sh", "docker/entrypoint.sh"]

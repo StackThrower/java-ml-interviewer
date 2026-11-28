@@ -1,10 +1,49 @@
 services:
-  app:
-    image: ghcr.io/stackthrower/java-ml-interviewer:latest
+  db:
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-interviewer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-interviewer}
+      POSTGRES_DB: ${POSTGRES_DB:-interviewer}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Local access for `npm run dev` / psql only; remove to keep Postgres internal.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-haiku-5-5}
       INTERVIEW_DURATION_SEC: ${INTERVIEW_DURATION_SEC:-600}
+      # ---- RAG (pgvector) ----
+      DATABASE_URL: postgres://${POSTGRES_USER:-interviewer}:${POSTGRES_PASSWORD:-interviewer}@db:5432/${POSTGRES_DB:-interviewer}
+      KNOWLEDGE_DIR: /app/knowledge
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_CACHE_DIR: /app/.cache/transformers
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+      RAG_ADMIN_TOKEN: ${RAG_ADMIN_TOKEN:-}
+      RAG_INDEX_ON_START: ${RAG_INDEX_ON_START:-true}
+    volumes:
+      # Edit documents on the host, then POST /api/rag/reindex.
+      - ./knowledge:/app/knowledge:ro
+      # Keeps the downloaded local embedding model across restarts.
+      - models:/app/.cache
     ports:
       - "3001:3000"
+
+volumes:
+  pgdata:
+  models:

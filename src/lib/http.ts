@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { ClaudeError } from "./claude";
-import { isGrade, isLevel, isTrack, type TranscriptEntry, type Level, type Track } from "./types";
+import { TRACK_IDS, isGrade, isLevel, isTrack, type TranscriptEntry, type Level, type Track } from "./types";
 
 export const DURATION_SEC = Number(process.env.INTERVIEW_DURATION_SEC ?? 600);
 
@@ -13,7 +13,7 @@ export function parseInterviewBody(body: unknown):
   | { ok: false; error: string } {
   if (!body || typeof body !== "object") return { ok: false, error: "Invalid JSON body" };
   const b = body as Record<string, unknown>;
-  if (!isTrack(b.track)) return { ok: false, error: "track must be 'java' or 'ml'" };
+  if (!isTrack(b.track)) return { ok: false, error: `track must be one of: ${TRACK_IDS.join(", ")}` };
   if (!isLevel(b.level)) return { ok: false, error: "level must be junior, middle or senior" };
   if (!Array.isArray(b.transcript) || b.transcript.length > MAX_ENTRIES)
     return { ok: false, error: "transcript must be an array" };

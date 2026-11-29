@@ -2,12 +2,13 @@ import { RAG_CONFIG } from "./config";
 import { chunkCounts, readMeta } from "./db";
 import { embedderId } from "./embeddings";
 import { TRACK_IDS } from "../types";
-import { ReindexBusyError, reindex } from "./ingest";
+import { ReindexBusyError, reindex, trackFingerprints } from "./ingest";
 import { invalidateRagState } from "./retrieve";
 
 /**
  * On server start: wait for Postgres, then build the index if it is missing or was built
- * with a different embedding model. Runs in the background and never blocks startup.
+ * with a different embedding model, and re-index every track whose files changed since
+ * the last indexing (added, edited or deleted documents). Runs in the background and never blocks startup.
  */
 export async function bootstrapRag(): Promise<void> {
   if (!RAG_CONFIG.enabled || !RAG_CONFIG.indexOnStart) return;
@@ -17,16 +18,17 @@ export async function bootstrapRag(): Promise<void> {
       const [meta, counts] = await Promise.all([readMeta(), chunkCounts()]);
       const total = Object.values(counts ?? {}).reduce((a, b) => a + b, 0);
       if (total > 0 && meta.model === embedderId()) {
-        // Tracks added since the index was built (e.g. a new knowledge/<track>/ folder) get indexed on their own.
-        const missing = TRACK_IDS.filter((t) => !counts?.[t]);
+        // Tracks whose knowledge files changed since they were indexed (new folders, added or edited docs).
+        const current = await trackFingerprints(TRACK_IDS);
+        const changed = TRACK_IDS.filter((t) => meta.fingerprints[t] !== current[t]);
         let added = 0;
-        if (missing.length) {
-          const r = await reindex({ tracks: missing });
-          added = r.chunks;
-          if (added > 0) {
-            invalidateRagState();
-            console.log(`[rag] indexed ${added} chunks for new tracks: ${Object.keys(r.byTrack).join(", ")}`);
-          }
+        if (changed.length) {
+          console.log(`[rag] knowledge changed for: ${changed.join(", ")} — re-indexing them`);
+          const r = await reindex({ tracks: changed });
+          invalidateRagState();
+          const before = changed.reduce((n, t) => n + (counts?.[t] ?? 0), 0);
+          added = r.chunks - before;
+          console.log(`[rag] re-indexed ${r.chunks} chunks from ${r.files} files in ${r.durationMs} ms`);
         }
         console.log(`[rag] index ready: ${total + added} chunks (${meta.model})`);
         return;

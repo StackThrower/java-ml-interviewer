@@ -18,6 +18,12 @@ interface Health {
   error?: string;
 }
 
+const LEVEL_BLURB: Record<Level, string> = {
+  junior: "0-2 years: core concepts, everyday features and simple scenarios.",
+  middle: "2-5 years: practical implementation, debugging, pitfalls and how things work.",
+  senior: "5+ years: internals, trade-offs, design, performance and production failures.",
+};
+
 const TRACK_BLURB: Record<Track, string> = {
   java: "Core Java, collections, concurrency, JVM, Spring, modern Java",
   python: "Data model, data structures, decorators & generators, GIL & asyncio, typing, FastAPI / Django",
@@ -100,6 +106,7 @@ export default function Setup({ onStart }: { onStart: (v: SetupValues, durationS
           </button>
         ))}
       </div>
+      <p className="level-hint">{LEVEL_BLURB[level]}</p>
 
       <label className="toggle">
         <input type="checkbox" checked={autoSubmit} onChange={(e) => setAutoSubmit(e.target.checked)} />

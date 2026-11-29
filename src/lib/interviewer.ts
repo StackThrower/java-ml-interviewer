@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { parseJSON } from "./claude";
-import { FEEDBACK_SYSTEM_PROMPT, INTERVIEWER_SYSTEM_PROMPT } from "./prompts";
+import { FEEDBACK_SYSTEM_PROMPT, INTERVIEWER_SYSTEM_PROMPT, LEVEL_GUIDE } from "./prompts";
 import { retrieveReference } from "./rag/retrieve";
 import { answeredPairs, type TurnContext } from "./topics";
 import {
@@ -68,14 +68,14 @@ function decideMode(input: TurnInput): Mode {
  */
 function turnQueries(input: TurnInput, mode: Mode): string[] {
   if (mode === "close") return [];
-  const { transcript, ctx } = input;
+  const { transcript, ctx, level } = input;
   const last = transcript.at(-1);
   const lastQuestion = [...transcript].reverse().find((e) => e.role === "interviewer");
   const queries: string[] = [];
   if (last?.role === "candidate" && lastQuestion) {
     queries.push(`${lastQuestion.topic ?? ""}: ${lastQuestion.text}\n${last.text.slice(0, 1500)}`);
   }
-  if (ctx.nextTopic) queries.push(`${ctx.nextTopic}: key concepts and interview questions`);
+  if (ctx.nextTopic) queries.push(`${ctx.nextTopic}: ${LEVEL_GUIDE[level].query}, interview questions`);
   return queries;
 }
 
@@ -85,7 +85,7 @@ function buildTurnMessages(input: TurnInput, mode: Mode, reference: string): Ant
   const instruction = {
     open:
       transcript.length === 0
-        ? "Greet the candidate in one short sentence (introduce yourself as Whiskers), then ask your first question."
+        ? `Greet the candidate in one short sentence (introduce yourself as Whiskers), then ask your first question at ${level} level.`
         : "Grade the last answer, then either follow up on it or move to a new topic.",
     must_move_on: `Grade the last answer. You already asked enough follow-ups on "${ctx.currentTopic}": move to a NEW topic now${ctx.nextTopic ? ` (suggested: ${ctx.nextTopic})` : ""}.`,
     last_question: "Grade the last answer. Less than 90 seconds left: ask one final short question.",
@@ -94,7 +94,9 @@ function buildTurnMessages(input: TurnInput, mode: Mode, reference: string): Ant
   }[mode];
 
   const state = [
-    `Role: ${TRACKS[track]}, declared level: ${level}`,
+    `Role: ${TRACKS[track]}, declared level: ${LEVEL_GUIDE[level].label}`,
+    `Questions for this level: ${LEVEL_GUIDE[level].ask}`,
+    `Grade against: ${LEVEL_GUIDE[level].expect}`,
     `Time: ${fmtTime(elapsedSec)} of ${fmtTime(durationSec)} used`,
     `Topics covered: ${ctx.covered.join(", ") || "none yet"}`,
     ctx.currentTopic ? `Current topic: ${ctx.currentTopic}` : "",
@@ -241,7 +243,8 @@ export async function generateFeedback(input: {
     5000,
   );
 
-  const user = `Role: ${TRACKS[input.track]}, declared level: ${input.level}, duration ${fmtTime(input.elapsedSec)}.
+  const user = `Role: ${TRACKS[input.track]}, declared level: ${LEVEL_GUIDE[input.level].label}, duration ${fmtTime(input.elapsedSec)}.
+Expectations at this level: ${LEVEL_GUIDE[input.level].expect}
 Overall result (already decided): ${overall.toFixed(1)}/10, ${levelFor(overall, input.level)}.
 
 Graded answers (grades: strong > good > partial > weak > no_answer):
@@ -251,7 +254,7 @@ Write the feedback JSON:
 - strengths: only from answers graded good or strong. If there are none, mention honest communication or partial knowledge you actually saw.
 - improvements: from answers graded partial, weak or no_answer — name the concept that was missing.
 - topics: one short comment for each of these topics: ${topicNames.join(", ")}.
-- study_plan: concrete concepts to study, most important first.${
+- study_plan: concrete concepts to study, most important first, pitched at what a ${input.level} candidate should master next.${
     reference
       ? `
 

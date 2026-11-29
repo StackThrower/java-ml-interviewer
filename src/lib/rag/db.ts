@@ -37,14 +37,18 @@ export interface IndexMeta {
   model?: string;
   dim?: number;
   indexedAt?: string;
+  /** Per-track hash of the files the index was built from (see `trackFingerprints`). */
+  fingerprints: Record<string, string>;
 }
 
 export async function readMeta(): Promise<IndexMeta> {
   const exists = await pool().query<{ t: string | null }>(`SELECT to_regclass($1) AS t`, [META_TABLE]);
-  if (!exists.rows[0]?.t) return {};
+  if (!exists.rows[0]?.t) return { fingerprints: {} };
   const { rows } = await pool().query<{ key: string; value: string }>(`SELECT key, value FROM ${META_TABLE}`);
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return { model: m.model, dim: m.dim ? Number(m.dim) : undefined, indexedAt: m.indexed_at };
+  const fingerprints: Record<string, string> = {};
+  for (const [k, v] of Object.entries(m)) if (k.startsWith("fingerprint:")) fingerprints[k.slice(12)] = v;
+  return { model: m.model, dim: m.dim ? Number(m.dim) : undefined, indexedAt: m.indexed_at, fingerprints };
 }
 
 export async function chunkCounts(): Promise<Record<string, number> | null> {

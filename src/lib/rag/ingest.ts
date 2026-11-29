@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { TRACK_IDS, isTrack, type Track } from "../types";
@@ -43,10 +44,41 @@ async function walk(dir: string): Promise<string[]> {
   return files.sort();
 }
 
+/** Indexable files of one track: absolute path plus the source name stored with each chunk. */
+async function trackFiles(track: Track): Promise<{ file: string; source: string }[]> {
+  const files = await walk(path.join(RAG_CONFIG.knowledgeDir, track));
+  return files.map((file) => ({
+    file,
+    source: path.relative(RAG_CONFIG.knowledgeDir, file).split(path.sep).join("/"),
+  }));
+}
+
+/** Hash over file names, contents and chunk size: changes whenever a re-chunk would give a different result. */
+function fingerprint(entries: { source: string; text: string }[]): string {
+  const h = createHash("sha256").update(`chunk=${RAG_CONFIG.chunkChars}\n`);
+  for (const e of entries) h.update(e.source).update("\0").update(e.text).update("\0");
+  return h.digest("hex");
+}
+
+/** Current fingerprint of each track's files, without embedding anything. */
+export async function trackFingerprints(tracks: readonly Track[] = TRACK_IDS): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const track of tracks) {
+    const entries: { source: string; text: string }[] = [];
+    for (const { file, source } of await trackFiles(track)) {
+      const stat = await fs.stat(file);
+      entries.push({ source, text: stat.size > MAX_FILE_BYTES ? `skipped:${stat.size}` : await fs.readFile(file, "utf8") });
+    }
+    out[track] = fingerprint(entries);
+  }
+  return out;
+}
+
 /** Reads `<KNOWLEDGE_DIR>/<track>/**` for the requested tracks and chunks every document. */
 async function collect(tracks: Track[]) {
   const chunks: PendingChunk[] = [];
   const skipped: string[] = [];
+  const fingerprints: Record<string, string> = {};
   let files = 0;
 
   const top = await fs.readdir(RAG_CONFIG.knowledgeDir, { withFileTypes: true }).catch(() => {
@@ -59,15 +91,16 @@ async function collect(tracks: Track[]) {
   }
 
   for (const track of tracks) {
-    const root = path.join(RAG_CONFIG.knowledgeDir, track);
-    for (const file of await walk(root)) {
-      const source = path.relative(RAG_CONFIG.knowledgeDir, file).split(path.sep).join("/");
+    const seen: { source: string; text: string }[] = [];
+    for (const { file, source } of await trackFiles(track)) {
       const stat = await fs.stat(file);
       if (stat.size > MAX_FILE_BYTES) {
         skipped.push(`${source} (larger than 2 MB)`);
+        seen.push({ source, text: `skipped:${stat.size}` });
         continue;
       }
       const text = await fs.readFile(file, "utf8");
+      seen.push({ source, text });
       const docChunks = chunkDocument(text, RAG_CONFIG.chunkChars);
       if (docChunks.length === 0) {
         skipped.push(`${source} (empty)`);
@@ -76,8 +109,9 @@ async function collect(tracks: Track[]) {
       files++;
       for (const c of docChunks) chunks.push({ track, source, heading: c.heading, content: c.content });
     }
+    fingerprints[track] = fingerprint(seen);
   }
-  return { chunks, skipped, files };
+  return { chunks, skipped, files, fingerprints };
 }
 
 /**
@@ -97,7 +131,7 @@ export async function reindex(opts: { tracks?: Track[] } = {}): Promise<ReindexR
   const mode: "full" | "partial" = partialRequested && meta.model === id && meta.dim ? "partial" : "full";
   const tracks = mode === "partial" ? [...new Set(opts.tracks)] : [...TRACK_IDS];
 
-  const { chunks, skipped, files } = await collect(tracks);
+  const { chunks, skipped, files, fingerprints } = await collect(tracks);
 
   // Embed "heading + content" so a chunk keeps the meaning of the section it came from.
   const vectors = await embedder.embed(
@@ -150,10 +184,17 @@ export async function reindex(opts: { tracks?: Track[] } = {}): Promise<ReindexR
       await client.query(`CREATE INDEX ON ${CHUNKS_TABLE} USING hnsw (embedding vector_cosine_ops)`);
       await client.query(`CREATE INDEX ON ${CHUNKS_TABLE} (track)`);
     }
+    const metaRows: [string, string][] = [
+      ["model", id],
+      ["dim", String(dim)],
+      ["indexed_at", new Date().toISOString()],
+      ...Object.entries(fingerprints).map(([t, fp]): [string, string] => [`fingerprint:${t}`, fp]),
+    ];
+    if (mode === "full") await client.query(`DELETE FROM ${META_TABLE} WHERE key LIKE 'fingerprint:%'`);
     await client.query(
-      `INSERT INTO ${META_TABLE} (key, value) VALUES ('model', $1), ('dim', $2), ('indexed_at', $3)
+      `INSERT INTO ${META_TABLE} (key, value) SELECT * FROM unnest($1::text[], $2::text[])
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-      [id, String(dim), new Date().toISOString()],
+      [metaRows.map((r) => r[0]), metaRows.map((r) => r[1])],
     );
     await client.query("COMMIT");
   } catch (err) {

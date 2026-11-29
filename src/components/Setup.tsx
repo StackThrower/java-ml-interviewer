@@ -38,7 +38,7 @@ const TRACK_ICON: Record<Track, string> = { java: "☕", python: "🐍", typescr
 export default function Setup({ onStart }: { onStart: (v: SetupValues, durationSec: number) => void }) {
   const [track, setTrack] = useState<Track>("java");
   const [level, setLevel] = useState<Level>("middle");
-  const [autoSubmit, setAutoSubmit] = useState(true);
+  const [autoSubmit, setAutoSubmit] = useState(false);
   const [health, setHealth] = useState<Health | null>(null);
   const [voiceOk, setVoiceOk] = useState(true);
 
@@ -110,7 +110,7 @@ export default function Setup({ onStart }: { onStart: (v: SetupValues, durationS
 
       <label className="toggle">
         <input type="checkbox" checked={autoSubmit} onChange={(e) => setAutoSubmit(e.target.checked)} />
-        <span>Send my answer automatically after a 5-second pause</span>
+        <span>Send my answer automatically after a 15-second pause</span>
       </label>
 
       {warnings.length > 0 && (

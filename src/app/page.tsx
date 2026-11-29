@@ -66,7 +66,7 @@ export default function Home() {
           level={phase.setup.level}
           durationSec={phase.durationSec}
           autoSubmit={phase.setup.autoSubmit}
-          silenceMs={5000}
+          silenceMs={15000}
           onFinish={(transcript, elapsedSec) => void requestFeedback(phase.setup, transcript, elapsedSec)}
         />
       )}
